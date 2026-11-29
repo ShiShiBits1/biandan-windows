@@ -64,6 +64,7 @@ namespace Biandan {
    var search=U.IconButton("\uE721","全局搜索 (Ctrl+K)",ShowSearch);
    System.Windows.Automation.AutomationProperties.SetName(assistant,"便单小助手");
    System.Windows.Automation.AutomationProperties.SetName(search,"全局搜索");
+   toolbar.Children.Add(BuildUpdateNotice());
    toolbar.Children.Add(assistant);toolbar.Children.Add(search);U.Place(heading,toolbar,1);
    var add=U.Button("＋  新建待办",()=>NewTask(),"Primary");add.VerticalAlignment=VerticalAlignment.Center;U.Place(heading,add,2);U.Place(main,heading);
    layout=U.Grid("*,286");layout.Margin=new Thickness(32,8,30,6);body=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};rail=new ContentControl{Margin=new Thickness(22,0,0,0),HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Top};U.Place(layout,body);U.Place(layout,rail,1);U.Place(main,layout,0,1);

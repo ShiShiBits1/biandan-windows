@@ -45,7 +45,7 @@ namespace Biandan {
     }));
    };
    app.Startup+=async delegate{
-    if(!app.Smoke)app.CreateTray();
+    if(!app.Smoke){app.CreateTray();app.LoadUpdateCheck();}
     app.ScheduleAutomaticSync();
     InputManager.Current.PreProcessInput+=delegate{app.lastInputUtc=DateTime.UtcNow;};
     app.timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};app.timer.Tick+=app.Tick;app.timer.Start();
@@ -176,6 +176,7 @@ namespace Biandan {
   void Tick(object sender,EventArgs e){
    ticks++;
    UpdateFocusTimer();
+   CheckUpdateIfDue();
    if(ticks%20==0&&Repo.CanWrite)CheckReminders();
    if(!Repo.Demo&&!automaticSyncRunning&&!Repo.Syncing&&AutomaticSyncDue(DateTime.UtcNow))AutoSync();
    if(ticks%60==0)Repo.Publish();
@@ -640,6 +641,7 @@ namespace Biandan {
    VerifyRailDateFilter();
    VerifyTaskFocusButton();
    VerifySyncSettings();
+   VerifyWindowsUpdates();
    VerifyFocusDurations();
    VerifyTomatoSummary();
    await VerifyPomodoroWidgetAsync(dir);
