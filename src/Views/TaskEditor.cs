@@ -11,38 +11,76 @@ namespace Biandan {
   readonly Repository repo;readonly TaskItem item;readonly string operationId=J.NewId();readonly TextBox name,remark,startTime,endTime,subtasks,target,location,reminderTime,ruleDates;readonly DatePicker start,end,reminderDate;readonly CheckBox dated,important,urgent,collected,habit,remind,makeup;readonly ComboBox list,repeat;readonly TextBlock error;readonly Button save;bool saving;
   readonly List<Dictionary<string,object>> listItems;readonly CheckBox[] weekdays;readonly StackPanel repeatFields;
   readonly string originalSubtaskText;
-  public TaskEditor(Window owner,Repository repository,TaskItem existing,DateTime? initialDate=null,string initialList="1",TimeSpan? initialTime=null){
-   repo=repository;item=existing;Title=existing==null?"新建待办":"编辑待办";Owner=owner;ShowInTaskbar=false;U.Configure(this,580,800);Height=Math.Min(800,SystemParameters.WorkArea.Height-35);ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-   var t=existing==null?J.Obj():existing.Task;var panel=U.Stack();panel.Children.Add(U.Text(existing==null?"写下一件小事":"编辑这项待办",23,"#4A3316",true));U.Gap(panel,19);
-   name=U.Input(t.S("title"));name.MaxLength=500;panel.Children.Add(U.Field("待办名称",name));
-   remark=U.Input(t.S("remark"),true);panel.Children.Add(RemarkField());
+  public TaskEditor(Window owner,Repository repository,TaskItem existing,DateTime? initialDate=null,string initialList="1",TimeSpan? initialTime=null,bool initialHabit=false){
+   repo=repository;item=existing;Title=existing==null?(initialHabit?"新建打卡":"新建待办"):"编辑待办";Owner=owner;ShowInTaskbar=false;U.Configure(this,580,800);Height=Math.Min(800,SystemParameters.WorkArea.Height-35);ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+   var t=existing==null?J.Obj():existing.Task;var panel=U.Stack();
+   name=U.Input(t.S("title"));name.MaxLength=500;name.FontSize=17;AutomationProperties.SetName(name,"待办名称");panel.Children.Add(U.Field("待办名称",name));
+   remark=U.Input(t.S("remark"),true);
    listItems=repo.Lists.ToList();if(listItems.Count==0)listItems.Add(J.Obj("list_id","1","name","未分类"));list=new ComboBox();foreach(var l in listItems)list.Items.Add(l.S("name"));int li=listItems.FindIndex(l=>l.S("list_id")==t.S("list_id",initialList));list.SelectedIndex=Math.Max(0,li);
    panel.Children.Add(U.Field("所属清单",list));
    var flags=U.Stack(true);important=new CheckBox{Content="重要",IsChecked=t.B("important")};urgent=new CheckBox{Content="紧急",IsChecked=t.B("urgent"),Margin=new Thickness(24,0,0,0)};collected=new CheckBox{Content="收藏",IsChecked=t.B("collected"),Margin=new Thickness(24,0,0,0)};flags.Children.Add(important);flags.Children.Add(urgent);flags.Children.Add(collected);panel.Children.Add(flags);U.Gap(panel,20);
-   dated=new CheckBox{Content="安排日期",IsChecked=existing==null||!t.B("undated")};panel.Children.Add(dated);U.Gap(panel,10);
+   var schedule=U.Stack();
+   dated=new CheckBox{Content="安排日期",IsChecked=existing==null||!t.B("undated")};schedule.Children.Add(dated);U.Gap(schedule,10);
    DateTime parsed;start=new DatePicker{SelectedDate=DateTime.TryParse(existing==null?"":existing.Start,out parsed)?parsed:initialDate??DateTime.Today};end=new DatePicker{SelectedDate=DateTime.TryParse(existing==null?"":existing.End,out parsed)?parsed:start.SelectedDate};
    startTime=U.Input(existing==null?(initialTime.HasValue?initialTime.Value.ToString(@"hh\:mm"):""):existing.Time);
    endTime=U.Input(existing==null?(initialTime.HasValue?TimeSpan.FromMinutes(Math.Min(1439,initialTime.Value.TotalMinutes+30)).ToString(@"hh\:mm"):""):existing.Occurrence.S("end_time"));if(startTime.Text.Length>5)startTime.Text=startTime.Text.Substring(0,5);if(endTime.Text.Length>5)endTime.Text=endTime.Text.Substring(0,5);
    startTime.ToolTip="HH:mm，可留空";endTime.ToolTip="HH:mm，可留空";
-   var dates=U.Grid("*,12,*");U.Place(dates,U.Field("开始日期",start));U.Place(dates,U.Field("结束日期 / 循环截止",end),2);panel.Children.Add(dates);
-   var times=U.Grid("*,12,*");U.Place(times,U.Field("开始时间（HH:mm）",startTime));U.Place(times,U.Field("结束时间（HH:mm）",endTime),2);panel.Children.Add(times);
+   var dates=U.Grid("*,12,*");U.Place(dates,U.Field("开始日期",start));U.Place(dates,U.Field("结束日期 / 循环截止",end),2);schedule.Children.Add(dates);
+   var times=U.Grid("*,12,*");U.Place(times,U.Field("开始时间（HH:mm）",startTime));U.Place(times,U.Field("结束时间（HH:mm）",endTime),2);schedule.Children.Add(times);
    dated.Click+=delegate{dates.IsEnabled=times.IsEnabled=dated.IsChecked==true;};dates.IsEnabled=times.IsEnabled=dated.IsChecked==true;
+   var reminder=t.D("time_reminder");
+   remind=new CheckBox{Content="时间提醒",IsChecked=reminder!=null};
+   schedule.Children.Add(remind);U.Gap(schedule,8);
+   reminderDate=new DatePicker{SelectedDate=reminder!=null&&DateTime.TryParse(reminder.S("date"),out parsed)?parsed:start.SelectedDate};
+   reminderTime=U.Input(reminder==null?"09:00":reminder.S("time"));
+   if(reminderTime.Text.Length>5)reminderTime.Text=reminderTime.Text.Substring(0,5);
+   AutomationProperties.SetName(reminderDate,"提醒日期");
+   AutomationProperties.SetName(reminderTime,"提醒时间");
+   var reminderFields=U.Grid("*,12,*");
+   U.Place(reminderFields,reminderDate);
+   U.Place(reminderFields,reminderTime,2);
+   var reminderSection=U.Stack();
+   reminderSection.Children.Add(reminderFields);
+   var shortcuts=U.Stack(true);
+   shortcuts.Margin=new Thickness(0,6,0,0);
+   shortcuts.Children.Add(U.Button("今天",()=>reminderDate.SelectedDate=DateTime.Today,"Secondary"));
+   var tomorrow=U.Button("明天",()=>reminderDate.SelectedDate=DateTime.Today.AddDays(1),"Secondary");
+   tomorrow.Margin=new Thickness(6,0,0,0);
+   shortcuts.Children.Add(tomorrow);
+   reminderSection.Children.Add(shortcuts);
+   Action updateReminder=()=>reminderSection.Visibility=remind.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
+   remind.Checked+=delegate{updateReminder();};
+   remind.Unchecked+=delegate{updateReminder();};
+   updateReminder();
+   schedule.Children.Add(reminderSection);U.Gap(schedule,16);
    repeat=new ComboBox();foreach(var s in new[]{"不重复","每天","工作日","休息日","每周指定日期","每月指定日期","每年指定日期","艾宾浩斯记忆","每周周期","每月周期","每年周期"})repeat.Items.Add(s);repeat.SelectedIndex=0;
    if(existing!=null){repeat.Items.Clear();repeat.Items.Add(existing.Repeating?"已有循环 · 请在详情中调整规则":"不重复");repeat.SelectedIndex=0;repeat.IsEnabled=false;if(existing.Repeating){dated.IsEnabled=false;dates.IsEnabled=false;times.IsEnabled=false;}}
-   panel.Children.Add(U.Field("重复规则",repeat));repeatFields=U.Stack();weekdays=new CheckBox[7];var weeks=U.Stack(true);for(int i=0;i<7;i++){int day=i;weekdays[i]=new CheckBox{Content=new[]{"一","二","三","四","五","六","日"}[i],Margin=new Thickness(0,0,10,0),IsChecked=i==((int)DateTime.Today.DayOfWeek+6)%7};weeks.Children.Add(weekdays[i]);}
+   schedule.Children.Add(U.Field("重复规则",repeat));repeatFields=U.Stack();weekdays=new CheckBox[7];var weeks=U.Stack(true);for(int i=0;i<7;i++){int day=i;weekdays[i]=new CheckBox{Content=new[]{"一","二","三","四","五","六","日"}[i],Margin=new Thickness(0,0,10,0),IsChecked=i==((int)DateTime.Today.DayOfWeek+6)%7};weeks.Children.Add(weekdays[i]);}
    repeatFields.Children.Add(weeks);ruleDates=U.Input("1,15");repeatFields.Children.Add(U.Field("日期（逗号分隔；每月 32 为月底；每年如 01-01）",ruleDates));habit=new CheckBox{Content="作为习惯打卡",IsChecked=t.B("is_habit"),Margin=new Thickness(0,8,0,10)};repeatFields.Children.Add(habit);
-   makeup=new CheckBox{Content="使用中国节假日调休（2024–2026）",IsEnabled=!repo.Demo,Margin=new Thickness(0,4,0,15)};repeatFields.Children.Add(makeup);panel.Children.Add(repeatFields);repeatFields.Visibility=Visibility.Collapsed;
-   repeat.SelectionChanged+=delegate{repeatFields.Visibility=repeat.SelectedIndex>0?Visibility.Visible:Visibility.Collapsed;weeks.Visibility=repeat.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;((FrameworkElement)ruleDates.Parent).Visibility=repeat.SelectedIndex==5||repeat.SelectedIndex==6?Visibility.Visible:Visibility.Collapsed;if(repeat.SelectedIndex>0){dated.IsChecked=true;dates.IsEnabled=true;if(end.SelectedDate<=start.SelectedDate)end.SelectedDate=start.SelectedDate.Value.AddMonths(1);}};
-   subtasks=U.Input(string.Join("\n",t.Strings("subtasks")),true);subtasks.ToolTip="每行一项，最多 20 项；已有进度时请保留原有顺序";panel.Children.Add(U.Field("子任务（每行一项）",subtasks));target=U.Input(t.I("target_count",1).ToString());panel.Children.Add(U.Field("次数目标（没有子任务时生效，1–99）",target));
+   makeup=new CheckBox{Content="使用中国节假日调休（2024–2026）",IsEnabled=!repo.Demo,Margin=new Thickness(0,4,0,15)};repeatFields.Children.Add(makeup);schedule.Children.Add(repeatFields);repeatFields.Visibility=Visibility.Collapsed;
+   repeat.SelectionChanged+=delegate{repeatFields.Visibility=repeat.SelectedIndex>0?Visibility.Visible:Visibility.Collapsed;weeks.Visibility=repeat.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;((FrameworkElement)ruleDates.Parent).Visibility=repeat.SelectedIndex==5||repeat.SelectedIndex==6?Visibility.Visible:Visibility.Collapsed;if(repeat.SelectedIndex>0){dated.IsChecked=true;dates.IsEnabled=times.IsEnabled=true;if(start.SelectedDate.HasValue&&end.SelectedDate<=start.SelectedDate)end.SelectedDate=start.SelectedDate.Value.AddMonths(1);}};
+   if(initialHabit){habit.IsChecked=true;repeat.SelectedIndex=1;}
+   var goal=U.Stack();
+   subtasks=U.Input(string.Join("\n",t.Strings("subtasks")),true);subtasks.ToolTip="每行一项，最多 20 项；已有进度时请保留原有顺序";goal.Children.Add(U.Field("子任务（每行一项）",subtasks));target=U.Input(t.I("target_count",1).ToString());goal.Children.Add(U.Field("次数目标（没有子任务时生效，1–99）",target));
    originalSubtaskText=subtasks.Text;
    target.IsEnabled=t.Strings("subtasks").Count==0;subtasks.TextChanged+=delegate{target.IsEnabled=string.IsNullOrWhiteSpace(subtasks.Text);};
-   var reminder=t.D("time_reminder");remind=new CheckBox{Content="时间提醒",IsChecked=reminder!=null};panel.Children.Add(remind);U.Gap(panel,8);reminderDate=new DatePicker{SelectedDate=reminder!=null&&DateTime.TryParse(reminder.S("date"),out parsed)?parsed:start.SelectedDate};reminderTime=U.Input(reminder==null?"09:00":reminder.S("time"));if(reminderTime.Text.Length>5)reminderTime.Text=reminderTime.Text.Substring(0,5);
-   var rr=U.Grid("*,12,*");U.Place(rr,reminderDate);U.Place(rr,reminderTime,2);rr.IsEnabled=remind.IsChecked==true;remind.Click+=delegate{rr.IsEnabled=remind.IsChecked==true;};panel.Children.Add(rr);U.Gap(panel,16);
-   location=U.Input(t.D("location").S("name"));panel.Children.Add(U.Field("地点",location));
+   panel.Children.Add(EditorSection("子任务与次数",goal,t.Strings("subtasks").Count>0||t.I("target_count",1)>1));
+   panel.Children.Add(EditorSection("安排与提醒",schedule,initialHabit||existing!=null&&!existing.Undated||initialTime.HasValue));
+   location=U.Input(t.D("location").S("name"));
+   panel.Children.Add(EditorSection("地点",U.Field("地点名称",location),!string.IsNullOrWhiteSpace(location.Text)));
+   panel.Children.Add(RemarkField());
    error=U.Text("",12,"#B47D5D");error.TextWrapping=TextWrapping.Wrap;panel.Children.Add(error);
    var footer=U.Grid("*,Auto,Auto");U.Place(footer,U.Text(repo.Demo?"仅保存到本机体验数据":"先保存到本机，空闲时同步",11,"#897859"));U.Place(footer,U.Button("取消",()=>Close()),1);save=U.Button("保存待办",()=>Save(),"Primary");save.Margin=new Thickness(10,0,0,0);save.IsEnabled=repo.CanWrite;U.Place(footer,save,2);U.DialogContent(this,Title,panel,footer);
    Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){if(saving)e.Cancel=true;};Loaded+=delegate{name.Focus();};
   }
+  static FrameworkElement EditorSection(string label,FrameworkElement fields,bool expanded){
+   fields.Margin=new Thickness(2,12,2,0);
+   var section=new Expander{Header=label,Content=fields,IsExpanded=expanded,Foreground=U.C("#513D24")};
+   var card=U.Card(section,"#FFFDF8",12,new Thickness(13,10,13,10));
+   card.Margin=new Thickness(0,0,0,9);
+   return card;
+  }
+
   FrameworkElement RemarkField(){
    AutomationProperties.SetName(remark,"备注原文");
    var field=U.Stack();

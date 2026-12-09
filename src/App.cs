@@ -21,6 +21,10 @@ namespace Biandan {
   public readonly Dictionary<string,WidgetView> Widgets=new Dictionary<string,WidgetView>();
   public bool Quitting,Smoke;public DateTime? FocusEnd,FocusStarted;public int FocusMinutes=25;public string FocusTitle="专注当下";public string FocusOccurrence;
   internal bool SavingFocus{get;private set;}
+  internal bool FocusCountUp{get;private set;}
+  internal int FocusElapsedSeconds{
+   get{return FocusStarted.HasValue?(int)Math.Max(0,(DateTime.Now-FocusStarted.Value).TotalSeconds):0;}
+  }
   Forms.NotifyIcon tray;Mutex mutex;DispatcherTimer timer,appearanceTimer;int ticks;
   DateTime nextAutomaticSync,lastInputUtc=DateTime.UtcNow,nextTaskSyncRetry;
   bool automaticSyncRunning;readonly HashSet<string> notified=new HashSet<string>();
@@ -125,10 +129,10 @@ namespace Biandan {
    Quitting=true;if(Login!=null)Login.Close();foreach(var w in Widgets.Values.ToArray())w.Close();if(Desktop!=null)Desktop.Close();Shutdown();
   }
   public void Notify(string title,string body){if(Preferences.GetBool("notifications",true)&&tray!=null){tray.BalloonTipTitle=title;tray.BalloonTipText=body;tray.ShowBalloonTip(5000);}}
-  public void StartFocus(int minutes,string title,string occurrence=null){
+  public void StartFocus(int minutes,string title,string occurrence=null,bool countUp=false){
    if(FocusStarted.HasValue)return;
    var now=DateTime.Now;
-   FocusStarted=now;FocusEnd=now.AddMinutes(minutes);FocusMinutes=minutes;FocusTitle=title;FocusOccurrence=occurrence;
+   FocusStarted=now;FocusCountUp=countUp;FocusEnd=countUp?(DateTime?)null:now.AddMinutes(minutes);FocusMinutes=minutes;FocusTitle=title;FocusOccurrence=occurrence;
    Repo.Publish();
   }
   internal int FocusSecondsLeft{
@@ -137,12 +141,19 @@ namespace Biandan {
   internal static string FormatFocusClock(int seconds){
    return (seconds/60).ToString("00")+":"+(seconds%60).ToString("00");
   }
+  internal static string FormatElapsedClock(int seconds){
+   return (seconds/3600).ToString("00")+":"+FormatFocusClock(seconds%3600);
+  }
+
   public async Task SaveFocusAsync(){
    if(!FocusStarted.HasValue||SavingFocus)return;
    var started=FocusStarted.Value;
    int minutes=(int)Math.Floor((DateTime.Now-started).TotalMinutes);
    if(minutes<1)throw new McpException("已专注不足 1 分钟，继续一会儿再保存。");
-   var args=J.Obj("started_at",started.ToString("yyyy-MM-ddTHH:mm:ss"),"minutes",Math.Min(minutes,1440),"title",FocusTitle,"good_count",minutes>=FocusMinutes?1:0,"bad_count",minutes<FocusMinutes?1:0);
+   int reportedMinutes=Math.Min(minutes,1440);
+   int tomatoes=FocusCountUp?reportedMinutes/FocusMinutes:minutes>=FocusMinutes?1:0;
+   var args=J.Obj("started_at",started.ToString("yyyy-MM-ddTHH:mm:ss"),"minutes",reportedMinutes,"title",FocusTitle,
+    "good_count",tomatoes,"bad_count",!FocusCountUp&&minutes<FocusMinutes?1:0);
    if(!string.IsNullOrEmpty(FocusOccurrence))args["occurrence_id"]=FocusOccurrence;
    SavingFocus=true;
    try{
@@ -446,6 +457,8 @@ namespace Biandan {
 
   async Task VerifyRoundedPickers(Window editor,string directory){
    editor.UpdateLayout();
+   Controls<Expander>(editor).Single(section=>Equals(section.Header,"安排与提醒")).IsExpanded=true;
+   editor.UpdateLayout();
    var combo=Controls<ComboBox>(editor).First();
    var date=Controls<DatePicker>(editor).First();
    combo.ApplyTemplate();date.ApplyTemplate();
@@ -623,6 +636,9 @@ namespace Biandan {
    string dir=Path.Combine(BasePath,"smoke");Directory.CreateDirectory(dir);
    await Task.Delay(700);U.Capture(Desktop,Path.Combine(dir,"01-today.png"));
    await VerifyImmersiveAsync(dir);
+   VerifyDesktopWorkspace(dir);
+   VerifyWorkspacePlanning(dir);
+   await VerifyWorkspaceStopwatch();
    Desktop.Navigate("calendar");await Task.Delay(200);U.Capture(Desktop,Path.Combine(dir,"02-calendar.png"));
    Desktop.Navigate("widgets");await Task.Delay(200);U.Capture(Desktop,Path.Combine(dir,"03-widgets.png"));
    foreach(var kind in new[]{"calendar","todo"}){if(!Widgets.ContainsKey(kind))ToggleWidget(kind);await Task.Delay(150);U.Capture(Widgets[kind],Path.Combine(dir,"widget-"+kind+".png"));}
@@ -672,6 +688,12 @@ namespace Biandan {
     var batch=tools.Rows("tools").Single(tool=>tool.S("name")=="biandan_batch_delete_tasks");
     if(batch.D("inputSchema").D("properties").D("tasks").ContainsKey("maxItems"))
      throw new InvalidOperationException("The embedded MCP must accept selections above the former 20-item limit.");
+    VerifyMcpToolSchema(tools,"sync_start_cursor");
+    VerifyMcpToolSchema(tools,"sync_list_records","kind","cursor","page_size");
+    VerifyMcpToolSchema(tools,"sync_get_record","kind","record_id");
+    VerifyMcpToolSchema(tools,"sync_changes","cursor");
+    foreach(string query in new[]{"search_tasks","list_occurrences","list_focus"})
+     VerifyMcpToolSchema(tools,query,"limit","offset");
     var local=await Repo.Client.CallAsync("local_today");
     if(local.S("date")!=J.Today)throw new InvalidOperationException("Unexpected bundled MCP response.");
    }finally{Repo.Client.Stop();}
@@ -695,6 +717,13 @@ namespace Biandan {
    Desktop.Navigate("settings");await Task.Delay(150);U.Capture(Desktop,Path.Combine(dir,"07-settings.png"));
    File.WriteAllText(Path.Combine(dir,"passed.txt"),"All views rendered at "+DateTime.Now.ToString("o"));
    Quitting=true;foreach(var w in Widgets.Values.ToArray())w.Close();Desktop.Close();Shutdown();
+  }
+  static void VerifyMcpToolSchema(Dictionary<string,object> catalog,string name,params string[] arguments){
+   var tool=catalog.Rows("tools").SingleOrDefault(row=>row.S("name")=="biandan_"+name);
+   var schema=tool.D("inputSchema");
+   var properties=schema.D("properties");
+   if(schema.S("type")!="object"||properties==null||arguments.Any(argument=>!properties.ContainsKey(argument)))
+    throw new InvalidOperationException("Unexpected bundled MCP tool schema: "+name);
   }
  }
 }

@@ -98,7 +98,7 @@ namespace Biandan {
   }
 
   FrameworkElement BulkTaskRow(TaskItem item){
-   if(!BulkSelecting||item.Syncing)return TaskRow(item);
+   if(!BulkSelecting||item.Syncing)return TaskRow(item,inspect:true);
    var row=U.Grid("30,*");
    string id=item.OccurrenceId;
    var check=new CheckBox{Tag=id,IsChecked=bulkIds.Contains(id),VerticalAlignment=VerticalAlignment.Center};

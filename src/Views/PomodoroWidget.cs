@@ -78,12 +78,13 @@ namespace Biandan {
 
   internal void TickPomodoro(){
    bool active=app.FocusStarted.HasValue;
-   bool finished=active&&!app.FocusEnd.HasValue;
+   bool countingUp=active&&app.FocusCountUp;
+   bool finished=active&&!countingUp&&!app.FocusEnd.HasValue;
    int seconds=active?app.FocusSecondsLeft:
     pomodoroDuration.SelectedIndex>=0?FocusDuration.Presets[pomodoroDuration.SelectedIndex]*60:0;
    pomodoroCaption.Text=finished?"计时结束 · "+app.FocusTitle:active?app.FocusTitle:"准备专注";
-   pomodoroClock.Text=App.FormatFocusClock(seconds);
-   pomodoroProgress.Value=active?1-(double)seconds/(app.FocusMinutes*60):0;
+   pomodoroClock.Text=countingUp?App.FormatElapsedClock(app.FocusElapsedSeconds):App.FormatFocusClock(seconds);
+   pomodoroProgress.Value=countingUp?(double)(app.FocusElapsedSeconds%(app.FocusMinutes*60))/(app.FocusMinutes*60):active?1-(double)seconds/(app.FocusMinutes*60):0;
   }
  }
 }

@@ -45,7 +45,7 @@ namespace Biandan {
    var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
    var start=new ProcessStartInfo(executable,"--http --http-port "+port){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true,WorkingDirectory=Path.GetDirectoryName(executable)};
    start.EnvironmentVariables["BIANDAN_MCP_STATE_DIR"]=stateDirectory;
-   foreach(string name in new[]{"BIANDAN_TOKEN","BIANDAN_CLIENT_ID","BIANDAN_REDIRECT_URI","BIANDAN_SCOPE","BIANDAN_RENEWAL_URL"})start.EnvironmentVariables.Remove(name);
+   foreach(string name in new[]{"BIANDAN_TOKEN","BIANDAN_CLIENT_ID","BIANDAN_REDIRECT_URI","BIANDAN_SCOPE","BIANDAN_RENEWAL_URL","BIANDAN_MCP_INCREMENTAL_READS"})start.EnvironmentVariables.Remove(name);
    if(smokeTest)start.EnvironmentVariables["BIANDAN_TOKEN"]="local-transport-smoke-test";
    try{
     job=new BackendJob();

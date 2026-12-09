@@ -9,7 +9,7 @@ namespace Biandan {
  public sealed partial class MainView {
   Grid taskPageFrame;
   TaskResultsList taskResults;
-  TextBlock pendingCount,completedCount,tomatoCount,totalCount,emptyLabel;
+  TextBlock tomatoCount,completionRate,totalCount,emptyLabel;
   FrameworkElement emptyTasks,bulkToolbar,dateFilterStrip;
   TextBlock dateFilterLabel;
   Expander completedGroup,skippedGroup;
@@ -25,33 +25,28 @@ namespace Biandan {
    activeRows=items.Where(t=>!t.Completed&&!t.Abandoned).OrderByDescending(t=>t.Overdue).ThenByDescending(t=>t.Task.B("important")).ToList();
    completedRows=items.Where(t=>t.Completed).ToList();
    skippedRows=items.Where(t=>t.Abandoned).ToList();
-   pendingCount.Text=activeRows.Count.ToString();
-   completedCount.Text=completedRows.Count.ToString();
+   int tracked=activeRows.Count+completedRows.Count;
+   completionRate.Text=(tracked==0?0d:(double)completedRows.Count/tracked).ToString("P0");
    tomatoCount.Text=FocusDuration.Tomatoes(FocusDuration.Today(repo.Focus)).ToString();
-   totalCount.Text=items.Count+" 项";
+   totalCount.Text=(page=="completed"?completedRows.Count:activeRows.Count)+" 项";
    dateFilterStrip.Visibility=railDateFilter.HasValue?Visibility.Visible:Visibility.Collapsed;
    dateFilterLabel.Text=railDateFilter.HasValue?railDateFilter.Value.ToString("yyyy 年 M 月 d 日")+" 的待办":"";
    if(quickInput!=null)quickInput.IsEnabled=repo.CanWrite;
    completedGroup.Header="已完成  ·  "+completedRows.Count;
    skippedGroup.Header="已跳过  ·  "+skippedRows.Count;
-   emptyLabel.Text=items.Count>0?"没有待完成事项":railDateFilter.HasValue?"这一天没有待办":page=="today"?"今天还没有待办":page=="completed"?"还没有完成记录":"暂无待办";
+   emptyLabel.Text=items.Count>0?"没有待完成事项":railDateFilter.HasValue?"这一天没有待办":page=="today"?"今天还没有待办":page=="habits"?"所选日期没有打卡事项":page=="completed"?"还没有完成记录":"暂无待办";
    UpdateGroupedRows();
   }
 
   void BuildTaskListPage(){
    var panel=U.Stack();
-   if(page=="today"){
-    panel.Children.Add(QuickAddBox());
-    var summary=new WrapPanel{Margin=new Thickness(2,12,0,16)};
-    pendingCount=AddDayMetric(summary,"待完成");
-    completedCount=AddDayMetric(summary,"已完成");
-    tomatoCount=AddDayMetric(summary,"今日番茄数");
-    panel.Children.Add(summary);
-   }else{
-    var stats=U.Grid("*,*,*");
-    pendingCount=U.Text("",25,"#8D560B",true);completedCount=U.Text("",25,"#8D560B",true);tomatoCount=U.Text("",25,"#7B6548",true);
-    U.Place(stats,Stat("待完成",pendingCount));U.Place(stats,Stat("已完成",completedCount),1);U.Place(stats,Stat("今日番茄数",tomatoCount),2);panel.Children.Add(stats);U.Gap(panel,20);
-   }
+   if(page=="habits"){panel.Children.Add(BuildHabitWeek());U.Gap(panel,12);}
+   var summary=U.Grid("*,10,*");
+   tomatoCount=U.Text("",26,"#513D24",true);
+   completionRate=U.Text("",26,"#8D560B",true);
+   U.Place(summary,DashboardMetric("今日番茄数",tomatoCount));
+   U.Place(summary,DashboardMetric("当前清单完成率",completionRate),2);
+   panel.Children.Add(summary);U.Gap(panel,14);
    var dateFilter=U.Stack(true);
    dateFilter.Margin=new Thickness(0,0,0,10);
    dateFilterLabel=U.Text("",12,"#6E5638",true);
@@ -66,28 +61,27 @@ namespace Biandan {
    panel.Children.Add(dateFilterStrip);
    var section=U.Grid("*,Auto","Auto,Auto");
    var heading=U.Stack(true);
-   heading.Children.Add(U.Text(page=="habits"?"今天的好习惯":page=="completed"?"完成记录":"待办事项",16,"#2E2418",true));
+   heading.Children.Add(U.Text(page=="habits"?"打卡事项":page=="completed"?"完成记录":"待完成",16,"#2E2418",true));
    totalCount=U.Text("",12,"#79684F");totalCount.Margin=new Thickness(10,0,0,0);heading.Children.Add(totalCount);U.Place(section,heading);
    bulkToolbar=BulkTaskToolbar();U.Place(section,bulkToolbar,1);
    panel.Children.Add(section);U.Gap(panel,8);
-   if(page!="today"&&page!="completed"&&page!="habits"){panel.Children.Add(QuickAddBox());U.Gap(panel,9);}
+   if(page!="completed"&&page!="habits"){panel.Children.Add(QuickAddBox());U.Gap(panel,9);}
    var empty=U.Stack();empty.HorizontalAlignment=HorizontalAlignment.Center;empty.Margin=new Thickness(0,26,0,26);
    var icon=U.Icon("\uE73E",30,"#A89570");icon.HorizontalAlignment=HorizontalAlignment.Center;
    empty.Children.Add(icon);U.Gap(empty,13);emptyLabel=U.Text("",13,"#7B6548");empty.Children.Add(emptyLabel);emptyTasks=empty;
    completedGroup=TaskGroup(page=="completed");skippedGroup=TaskGroup(false);
-   taskResults=new TaskResultsList(BulkTaskRow,t=>RowSignature(t,BulkSelecting));
+   taskResults=new TaskResultsList(BulkTaskRow,t=>RowSignature(t,BulkSelecting)+(taskInspector!=null&&taskInspector.OccurrenceId==t.OccurrenceId?"|open":""));
    System.Windows.Automation.AutomationProperties.SetName(taskResults,"待办列表");
    taskPageFrame=U.Grid("*","Auto,*");U.Place(taskPageFrame,panel);U.Place(taskPageFrame,taskResults,0,1);
    body.Content=taskPageFrame;
   }
 
-  static TextBlock AddDayMetric(Panel summary,string label){
-   var metric=U.Stack(true);
-   if(summary.Children.Count>0)
-    metric.Children.Add(new Border{Width=1,Height=12,Background=U.C("#DCCBA9"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(13,0,13,0)});
-   metric.Children.Add(U.Text(label,12,"#79684F"));
-   var value=U.Text("",14,"#513D24",true);value.Margin=new Thickness(6,0,0,0);
-   metric.Children.Add(value);summary.Children.Add(metric);return value;
+  static Border DashboardMetric(string label,TextBlock metric){
+   var panel=U.Stack();
+   panel.Children.Add(U.Text(label,12,"#79684F"));
+   metric.Margin=new Thickness(0,5,0,0);
+   panel.Children.Add(metric);
+   return U.Card(panel,"#FFFDF8",14,new Thickness(16,10,16,11));
   }
 
   Expander TaskGroup(bool expanded){

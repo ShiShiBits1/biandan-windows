@@ -22,7 +22,7 @@ namespace Biandan {
   string listSignature;
   readonly ColumnDefinition sidebarColumn;
   readonly FrameworkElement brandImage,brandName;
-  readonly Button sidebarToggle,newListButton,settingsButton;
+  readonly Button sidebarToggle,newListButton,settingsButton,headerAdd;
   bool sidebarCollapsed;
   SwipeTaskRow openedTaskRow;
   bool calendarWeek;
@@ -34,7 +34,7 @@ namespace Biandan {
    root.SizeChanged+=delegate{clip.Rect=new Rect(new Point(),root.RenderSize);};
    sidebarColumn=root.ColumnDefinitions[0];
    sidebarCollapsed=app.Preferences.GetBool("sidebarCollapsed");
-   var side=U.Grid("*","80,*,Auto");
+   var side=U.Grid("*","91,*,Auto");
    var brand=U.Grid("Auto,*,Auto");brand.Margin=new Thickness(11,0,11,0);brand.VerticalAlignment=VerticalAlignment.Center;
    brandImage=U.Logo(35);brandName=U.Text("便单",24,"#513D24",true);
    brandName.Margin=new Thickness(8,0,0,0);
@@ -55,8 +55,10 @@ namespace Biandan {
    sidebar.CornerRadius=new CornerRadius(18,0,0,18);
    sidebar.BorderThickness=new Thickness(0,0,1,0);
    U.Place(root,sidebar,0,0,1,2);
-   U.Place(root,U.TitleBar(this,"便单  /  Windows 桌面版"),1);
-   var main=U.Grid("*","94,*,36");var heading=U.Grid("*,Auto,Auto");heading.Margin=new Thickness(32,8,30,0);
+   U.Place(root,U.TitleBar(this,"便单 Windows"),1);
+   var main=U.Grid("*","88,*,33,55");
+   U.Place(main,BuildWorkspaceTabs(),0,3);
+   var heading=U.Grid("*,Auto,Auto");heading.Margin=new Thickness(26,4,26,0);
    var tt=U.Stack();tt.VerticalAlignment=VerticalAlignment.Center;title=U.Text("我的一天",28,"#2E2418",true);subtitle=U.Text("",13,"#7B6548");subtitle.Margin=new Thickness(0,6,0,0);tt.Children.Add(title);tt.Children.Add(subtitle);U.Place(heading,tt);
    var toolbar=U.Stack(true);
    toolbar.Margin=new Thickness(0,0,16,0);toolbar.VerticalAlignment=VerticalAlignment.Center;
@@ -66,15 +68,16 @@ namespace Biandan {
    System.Windows.Automation.AutomationProperties.SetName(search,"全局搜索");
    toolbar.Children.Add(BuildUpdateNotice());
    toolbar.Children.Add(assistant);toolbar.Children.Add(search);U.Place(heading,toolbar,1);
-   var add=U.Button("＋  新建待办",()=>NewTask(),"Primary");add.VerticalAlignment=VerticalAlignment.Center;U.Place(heading,add,2);U.Place(main,heading);
-   layout=U.Grid("*,286");layout.Margin=new Thickness(32,8,30,6);body=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};rail=new ContentControl{Margin=new Thickness(22,0,0,0),HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Top};U.Place(layout,body);U.Place(layout,rail,1);U.Place(main,layout,0,1);
-   var foot=U.Grid("*,Auto");foot.Margin=new Thickness(33,0,30,0);status=U.Text("",10,"#7B6548");U.Place(foot,status);var sync=U.Button("↻  同步",()=>Refresh());sync.FontSize=11;sync.Padding=new Thickness(8,1,8,1);sync.MinHeight=20;U.Place(foot,sync,1);U.Place(main,foot,0,2);U.Place(root,main,1,1);
+   headerAdd=U.Button("＋  新建待办",()=>NewTask(),"Primary");headerAdd.VerticalAlignment=VerticalAlignment.Center;U.Place(heading,headerAdd,2);U.Place(main,heading);
+   layout=U.Grid("*,304");layout.Margin=new Thickness(26,8,26,6);body=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};rail=new ContentControl{Margin=new Thickness(18,0,0,0),HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};U.Place(layout,body);U.Place(layout,rail,1);U.Place(main,layout,0,1);
+   var foot=U.Grid("*,Auto");foot.Margin=new Thickness(28,0,26,0);status=U.Text("",10,"#7B6548");U.Place(foot,status);var sync=U.Button("↻  同步",()=>Refresh());sync.FontSize=11;sync.Padding=new Thickness(8,1,8,1);sync.MinHeight=20;U.Place(foot,sync,1);U.Place(main,foot,0,2);U.Place(root,main,1,1);
    var surface=U.Card(root,"#FFFCF6",18,new Thickness(0));
    WindowLighting.Apply(surface,sidebar,root);
    calendarWeek=app.Preferences.GetBool("calendarWeek");
+   calendarYear=app.Preferences.GetBool("calendarYear");
    Content=surface;repo.Changed+=OnChanged;
    Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){if(!app.Quitting&&app.Preferences.GetBool("minimizeToTray",true)){e.Cancel=true;Hide();}else if(!app.Quitting){e.Cancel=true;Dispatcher.BeginInvoke(new Action(app.Quit));}};
-   Closed+=delegate{ClearAssistant();repo.Changed-=OnChanged;};PreviewKeyDown+=delegate(object sender,KeyEventArgs e){if(e.Key==Key.N&&Keyboard.Modifiers==ModifierKeys.Control){NewTask();e.Handled=true;}if((e.Key==Key.K||e.Key==Key.F)&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;ShowSearch();}if(e.Key==Key.F5){Refresh();e.Handled=true;}};
+   Closed+=delegate{ClearAssistant();repo.Changed-=OnChanged;};PreviewKeyDown+=delegate(object sender,KeyEventArgs e){if(e.Key==Key.N&&Keyboard.Modifiers==ModifierKeys.Control){NewTask();e.Handled=true;}if((e.Key==Key.K||e.Key==Key.F)&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;ShowSearch();}if(e.Key==Key.F5){Refresh();e.Handled=true;}if(e.Key==Key.Escape&&Keyboard.Modifiers==ModifierKeys.None&&taskInspector!=null&&!BulkSelecting){CloseTaskInspector();e.Handled=true;}};
    ApplySidebar();BuildNav();RenderPage();
   }
   void ToggleSidebar(){
@@ -113,15 +116,18 @@ namespace Biandan {
   void BuildNav(){
    listSignature=J.Encode(repo.Lists);
    nav.Children.Clear();navButtons.Clear();navCounts.Clear();
-   AddNav("today","我的一天","\uE706");AddNav("upcoming","最近七天","\uE787");AddNav("all","全部待办","\uE8FD");AddNav("quadrants","四象限","\uECA5");AddNav("board","看板","\uE8A9");AddNav("important","重要事项","\uE734");AddNav("completed","已完成","\uE73E");
-   nav.Children.Add(new Separator{Margin=new Thickness(10,17,10,13)});AddNav("calendar","日历视图","\uE8BF");AddNav("habits","习惯打卡","\uE8F2");AddNav("focus","专注时刻","\uE916");
-   if(sidebarCollapsed)nav.Children.Add(new Separator{Margin=new Thickness(7,12,7,8)});
-   else{
-    var label=U.Text("我的清单",11,"#7B6548");
-    label.Margin=new Thickness(14,24,0,9);nav.Children.Add(label);
-   }
+   AddNavSection("智能清单",true);
+   AddNav("today","我的一天","\uE706");
+   AddNav("upcoming","最近七天","\uE787");
+   AddNav("all","全部待办","\uE8FD");
+   AddNav("collected","我的收藏","\uE734");
+   AddNav("important","重要事项","\uE734");
+   AddNav("completed","已完成","\uE73E");
+   AddNavSection("我的清单");
    foreach(var list in repo.Lists){var id=list.S("list_id");AddNav("list:"+id,list.S("name"),"\uE8F1",ListColor(list.I("color")));}
-   U.Gap(nav,22);AddNav("widgets","桌面小组件","\uE80A");
+   AddNavSection("桌面工具");
+   AddNav("board","任务看板","\uE8A9");
+   AddNav("widgets","桌面小组件","\uE80A");
    StyleNavButton(settingsButton,"settings","设置","\uE713");
    UpdateNavCounts();
   }
@@ -142,7 +148,7 @@ namespace Biandan {
    if(sidebarCollapsed)icon.HorizontalAlignment=HorizontalAlignment.Center;
    U.Place(row,icon);
    if(!sidebarCollapsed)U.Place(row,U.Text(label,13,page==key?"#513D24":"#6E5638",page==key),1);
-   if(!sidebarCollapsed&&(key.StartsWith("list:")||key=="today"||key=="upcoming"||key=="all"||key=="important"||key=="habits")){
+   if(!sidebarCollapsed&&(key.StartsWith("list:")||key=="today"||key=="upcoming"||key=="all"||key=="important"||key=="collected"||key=="habits")){
     var count=U.Text("",10,page==key?"#8D560B":"#7B6548");
     navCounts[key]=count;U.Place(row,count,2);
    }
@@ -158,6 +164,7 @@ namespace Biandan {
     Increment(counts,"all");
     Increment(counts,"list:"+item.ListId);
     if(item.Task.B("important"))Increment(counts,"important");
+    if(item.Task.B("collected"))Increment(counts,"collected");
     if(item.Undated)continue;
     if(string.CompareOrdinal(item.Start,today)<=0)Increment(counts,"today");
     if(string.CompareOrdinal(item.Start,latest)<=0&&string.CompareOrdinal(item.End,today)>=0)Increment(counts,"upcoming");
@@ -172,8 +179,9 @@ namespace Biandan {
    int count;counts.TryGetValue(key,out count);counts[key]=count+1;
   }
   public void Navigate(string key){
-   if(page!=key){railDateFilter=null;openedTaskRow=null;LeaveBulkPage();taskPageFrame=null;taskResults=null;quickInput=null;quickInputPage=null;if(page=="calendar")weekScroll=null;}
-   page=key;BuildNav();RenderPage();
+   if(key.StartsWith("list:",StringComparison.Ordinal)&&!repo.Lists.Any(list=>list.S("list_id")==key.Substring(5)))key="all";
+   if(page!=key){railDateFilter=null;openedTaskRow=null;taskInspector=null;inspectorCard=null;LeaveBulkPage();taskPageFrame=null;taskResults=null;quickInput=null;quickInputPage=null;if(page=="calendar")weekScroll=null;}
+   page=key;if(key!="habits"&&IsTaskListPage(key))lastListPage=key;BuildNav();RenderPage();
    Button selected;if(navButtons.TryGetValue(key,out selected))Motion.Enter(selected,0.95,false);
   }
   List<TaskItem> Filtered(string key){
@@ -186,9 +194,10 @@ namespace Biandan {
    switch(key){
     case "today":items=items.Where(t=>t.OnDate(today)||t.Overdue);break;
     case "upcoming":var end=J.Date(DateTime.Today.AddDays(6));items=items.Where(t=>!t.Undated&&string.Compare(t.Start,end,StringComparison.Ordinal)<=0&&string.Compare(t.End,today,StringComparison.Ordinal)>=0);break;
+    case "collected":items=items.Where(t=>t.Task.B("collected"));break;
     case "important":items=items.Where(t=>t.Task.B("important"));break;
     case "completed":items=items.Where(t=>t.Completed);break;
-    case "habits":items=items.Where(t=>t.Task.B("is_habit")&&t.OnDate(today));break;
+    case "habits":items=items.Where(t=>t.Task.B("is_habit")&&t.OnDate(J.Date(habitDate)));break;
     case "calendar":items=items.Where(t=>t.OnDate(J.Date(calendarDate)));break;
     default:if(key.StartsWith("list:"))items=items.Where(t=>t.ListId==key.Substring(5));break;
    }
@@ -199,12 +208,21 @@ namespace Biandan {
    status.Foreground=U.C(error?"#B77C5C":"#7B6548");
   }
   public void RenderPage(){
-   if(body==null)return;focusClock=null;string pageTitle=page.StartsWith("list:")?repo.ListName(page.Substring(5)):new Dictionary<string,string>{{"today","我的一天"},{"upcoming","最近七天"},{"all","全部待办"},{"important","重要事项"},{"completed","已完成"},{"calendar","日历视图"},{"quadrants","四象限"},{"board","任务看板"},{"habits","习惯打卡"},{"focus","专注时刻"},{"assistant","便单小助手"},{"widgets","桌面小组件"},{"settings","设置"}}[page];
+   if(body==null)return;focusClock=null;string pageTitle=page.StartsWith("list:")?repo.ListName(page.Substring(5)):new Dictionary<string,string>{{"today","我的一天"},{"upcoming","最近七天"},{"all","全部待办"},{"important","重要事项"},{"collected","我的收藏"},{"completed","已完成"},{"calendar","日历视图"},{"quadrants","四象限"},{"board","任务看板"},{"habits","习惯打卡"},{"focus","专注时刻"},{"assistant","便单小助手"},{"widgets","桌面小组件"},{"settings","设置"}}[page];
    title.FontSize=page=="board"||page=="calendar"&&calendarWeek?33:28;
+   headerAdd.Content=page=="habits"?"＋  新建打卡":"＋  新建待办";
    title.Text=pageTitle;subtitle.Text=DateTime.Today.ToString("M 月 d 日")+"  ·  "+new[]{"星期日","星期一","星期二","星期三","星期四","星期五","星期六"}[(int)DateTime.Today.DayOfWeek]+(repo.Demo?"  /  离线体验":"");
-   bool taskBoard=page=="quadrants"||page=="board";bool wide=taskBoard||new[]{"calendar","widgets","settings","focus","assistant"}.Contains(page);layout.ColumnDefinitions[1].Width=new GridLength(wide?0:286);rail.Visibility=wide?Visibility.Collapsed:Visibility.Visible;
-   if(!wide)RenderRail();
-   switch(page){case "quadrants":RenderTaskBoard(true);break;case "board":RenderTaskBoard(false);break;case "calendar":if(calendarWeek)RenderWeekPlan();else RenderCalendar();break;case "widgets":RenderWidgets();break;case "settings":RenderSettings();break;case "focus":RenderFocus();break;case "assistant":RenderAssistant();break;default:RenderTasks(Filtered(page));break;}
+   UpdateWorkspaceTabs();
+   bool taskPage=IsTaskListPage(page);
+   layout.ColumnDefinitions[1].Width=new GridLength(taskPage?304:0);
+   rail.Visibility=taskPage?Visibility.Visible:Visibility.Collapsed;
+   if(!taskPage)rail.Content=null;
+   if(page!="habits")habitWeekCard=null;
+   switch(page){case "quadrants":RenderTaskBoard(true);break;case "board":RenderTaskBoard(false);break;case "calendar":if(calendarYear)RenderCalendarYear();else if(calendarWeek)RenderWeekPlan();else RenderCalendar();break;case "widgets":RenderWidgets();break;case "settings":RenderSettings();break;case "focus":RenderFocus();break;case "assistant":RenderAssistant();break;default:
+    var tasks=Filtered(page);
+    RenderTaskRail(tasks);
+    RenderTasks(tasks);
+    break;}
    SetSyncStatus();
   }
   void SetSyncStatus(){
@@ -239,9 +257,19 @@ namespace Biandan {
    hint.Visibility=draft.Length==0?Visibility.Visible:Visibility.Collapsed;
    input.TextChanged+=delegate{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;};
    U.Place(layout,input,1);U.Place(layout,hint,1);
-   var enter=U.Pill("Enter ↵","#79684F","#FFF9EE");
-   enter.VerticalAlignment=VerticalAlignment.Center;enter.IsHitTestVisible=false;
-   U.Place(layout,enter,2);
+   var add=U.Button("添加",async()=>{
+    if(repo.CanWrite&&!string.IsNullOrWhiteSpace(input.Text))await SubmitQuickTask(input);
+   },"Secondary");
+   add.MinHeight=29;
+   add.Padding=new Thickness(10,3,10,3);
+   add.VerticalAlignment=VerticalAlignment.Center;
+   add.ToolTip="添加此待办 (Enter)";
+   AutomationProperties.SetName(add,"添加快速录入的待办");
+   Action updateAdd=()=>add.IsEnabled=input.IsEnabled&&!string.IsNullOrWhiteSpace(input.Text);
+   input.TextChanged+=delegate{updateAdd();};
+   input.IsEnabledChanged+=delegate{updateAdd();};
+   updateAdd();
+   U.Place(layout,add,2);
    if(keepFocus){
     Dispatcher.BeginInvoke(new Action(()=>{
      if(IsActive&&ReferenceEquals(quickInput,input)&&input.IsEnabled){input.Focus();input.CaretIndex=Math.Min(caret,input.Text.Length);}
@@ -279,7 +307,7 @@ namespace Biandan {
   }
   FrameworkElement Stat(string label,string value,string color){return Stat(label,U.Text(value,25,color,true));}
   FrameworkElement Stat(string label,TextBlock value){var g=U.Grid("*,Auto");var s=U.Stack();s.Children.Add(value);U.Gap(s,5);s.Children.Add(U.Text(label,11,"#7B6548"));U.Place(g,s);var c=U.Card(g,"#FFFAF0",13,new Thickness(15,12,12,12));c.Margin=new Thickness(0,0,8,0);return c;}
-  public FrameworkElement TaskRow(TaskItem item,bool small=false){
+  public FrameworkElement TaskRow(TaskItem item,bool small=false,bool inspect=false){
    if(item.Syncing){
     var pending=U.Grid("*,Auto");
     U.Place(pending,U.Text(item.Title,13,"#513D24",true));
@@ -289,13 +317,18 @@ namespace Biandan {
     return pendingCard;
    }
    var g=U.Grid("28,*,28,28,28");var check=new CheckBox{IsChecked=item.Completed,VerticalAlignment=VerticalAlignment.Center,IsEnabled=repo.CanWrite&&!item.Abandoned,ToolTip=item.Completed?"撤销完成":"完成本次待办"};
+   if(inspect)check.Style=(Style)FindResource("TaskCompletionCheck");
+   AutomationProperties.SetName(check,(item.Completed?"撤销完成：":"完成待办：")+item.Title);
    check.Click+=async delegate{check.IsEnabled=false;await app.RunAction(async()=>{await repo.CallAsync(item.Completed?"change_progress":"complete_occurrence",item.Completed?J.Obj("occurrence_id",item.OccurrenceId,"action","reopen"):J.Obj("occurrence_id",item.OccurrenceId));ShowToast(item.Completed?"已重新打开":"完成一件小事，做得很好。");});check.IsChecked=item.Completed;check.IsEnabled=repo.CanWrite&&!item.Abandoned;};U.Place(g,check);
    var text=U.Stack();text.Margin=new Thickness(3,0,7,0);
    var name=U.Text(item.Title,small?12:15,item.Completed||item.Abandoned?"#79684F":"#2E2418",!small&&!item.Completed&&!item.Abandoned);
    if(item.Completed)name.TextDecorations=TextDecorations.Strikethrough;
    text.Children.Add(name);U.Gap(text,5);
    var meta=U.Stack(true);double metaSize=small?10:11;
-   if(item.Time!=""&&!item.Undated){
+   if(inspect&&!item.Undated){
+    var date=U.Text(TaskCardDate(item),metaSize,item.Overdue?"#A94727":"#79684F");
+    date.Margin=new Thickness(0,0,9,0);meta.Children.Add(date);
+   }else if(item.Time!=""&&!item.Undated){
     var time=U.Text(item.Time.Substring(0,Math.Min(5,item.Time.Length)),metaSize,"#79684F");
     time.Margin=new Thickness(0,0,9,0);meta.Children.Add(time);
    }
@@ -304,8 +337,16 @@ namespace Biandan {
    meta.Children.Add(new Ellipse{Width=6,Height=6,Fill=U.C(listColor),Margin=new Thickness(0,0,5,0),VerticalAlignment=VerticalAlignment.Center});
    meta.Children.Add(U.Text(repo.ListName(item.ListId),metaSize,"#79684F"));
    if(item.Repeating)meta.Children.Add(U.Text("   ↻ 重复",metaSize,"#79684F"));if(item.Task.B("is_habit"))meta.Children.Add(U.Text("   习惯",metaSize,"#79684F"));
-   if(item.Task.Strings("subtasks").Count>0)meta.Children.Add(U.Text("   "+item.Occurrence.I("completed_count")+"/"+item.Task.Strings("subtasks").Count,metaSize,"#79684F"));
-   if(item.Undated)meta.Children.Add(U.Text("   未安排",metaSize,"#79684F"));text.Children.Add(meta);text.Cursor=Cursors.Hand;text.MouseLeftButtonUp+=delegate{EditTask(item);};U.Place(g,text,1);
+   var subtasks=item.Task.Strings("subtasks");
+   if(subtasks.Count>0)meta.Children.Add(U.Text("   "+item.Occurrence.I("completed_count")+"/"+subtasks.Count,metaSize,"#79684F"));
+   if(item.Undated)meta.Children.Add(U.Text("   未安排",metaSize,"#79684F"));text.Children.Add(meta);
+   if(inspect&&subtasks.Count>0&&!item.Completed&&!item.Abandoned)AddSubtaskPreview(text,item,subtasks);
+   var open=U.Button("",()=>{if(inspect)OpenTaskInspector(item);else EditTask(item);});
+   open.Content=text;open.Padding=new Thickness(0);open.MinHeight=0;
+   open.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+   open.Cursor=Cursors.Hand;
+   AutomationProperties.SetName(open,"打开待办："+item.Title);
+   U.Place(g,open,1);
    var star=U.IconButton(item.Task.B("important")?"\uE735":"\uE734","标记重要",async()=>{await app.RunAction(async()=>await repo.CallAsync("update_task",J.Obj("task_id",item.Id,"important",!item.Task.B("important"))));});if(item.Task.B("important"))((TextBlock)star.Content).Foreground=U.C("#B7A36E");star.Width=28;U.Place(g,star,2);
    var focus=U.Button("",()=>{
     if(app.FocusStarted.HasValue){ShowToast("已有专注正在进行");return;}
@@ -317,9 +358,10 @@ namespace Biandan {
    focus.ToolTip="开始 25 分钟专注";
    System.Windows.Automation.AutomationProperties.SetName(focus,"开始 25 分钟专注："+item.Title);
    U.Place(g,focus,3);
-   var more=U.IconButton("\uE712","更多操作",null);more.Click+=delegate{var menu=Motion.Menu();Menu(menu,"编辑待办",()=>EditTask(item));Menu(menu,"打开详情与子任务",()=>new TaskDetail(this,repo,item).ShowDialog());Menu(menu,item.Abandoned?"恢复本次":"跳过本次",async()=>await app.RunAction(async()=>await repo.CallAsync("change_progress",J.Obj("occurrence_id",item.OccurrenceId,"action",item.Abandoned?"restore":"abandon"))));
+   var more=U.IconButton("\uE712","更多操作",null);more.Click+=delegate{var menu=Motion.Menu();Menu(menu,"编辑待办",()=>new TaskEditor(this,repo,item).ShowDialog());Menu(menu,"打开详情与子任务",()=>new TaskDetail(this,repo,item).ShowDialog());Menu(menu,item.Abandoned?"恢复本次":"跳过本次",async()=>await app.RunAction(async()=>await repo.CallAsync("change_progress",J.Obj("occurrence_id",item.OccurrenceId,"action",item.Abandoned?"restore":"abandon"))));
    menu.Items.Add(new Separator());Menu(menu,item.Repeating?"删除本次…":"删除待办…",async()=>await DeleteTask(item,false));if(item.Repeating)Menu(menu,"删除整个重复系列…",async()=>await DeleteTask(item,true));TaskCardSurface.OpenMenu(more,menu);};more.Width=28;U.Place(g,more,4);
    var card=U.TaskCard(g,"#FFFDF8",12,new Thickness(16,12,10,12));
+   if(inspect&&taskInspector!=null&&taskInspector.OccurrenceId==item.OccurrenceId){card.Background=U.C("#FFF3DB");card.BorderBrush=U.C("#CE8B24");}
    if(!repo.CanWrite){card.Margin=new Thickness(0,0,0,8);return card;}
    return new SwipeTaskRow(card,RevealTaskDelete,async()=>await DeleteTask(item,false));
   }
@@ -369,6 +411,7 @@ namespace Biandan {
 
   TextBlock railClock;
   Button railFocusButton;
+  ScrollViewer railOverview;
   void RenderRail(){
    if(railCalendar==null){
     var panel=U.Stack();
@@ -392,11 +435,12 @@ namespace Biandan {
     railFocusButton=U.Button("",()=>Navigate("focus"),"Secondary");
     railFocusButton.Background=U.C("#FFF3DB");
     timer.Children.Add(railFocusButton);panel.Children.Add(U.Card(timer,"#FFFDF8",16,new Thickness(19,17,19,17)));
-    rail.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+    railOverview=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
    }else{
     railCalendar.Selected=UsesRailDateFilter(page)?railDateFilter:DateTime.Today;
     railCalendar.Render();
    }
+   if(!ReferenceEquals(rail.Content,railOverview))rail.Content=railOverview;
    railFocusButton.Content=app.FocusStarted.HasValue?"查看本次专注":"进入专注";
    if(app.FocusStarted.HasValue){focusClock=railClock;TickFocus();}
    else railClock.Text="25:00";
@@ -410,8 +454,8 @@ namespace Biandan {
   }
   public void OpenCalendarDate(DateTime date){calendarDate=date;calendarMonth=date;Navigate("calendar");}
   void NewTask(DateTime? date=null,string listId=null,TimeSpan? time=null){
-   new TaskEditor(this,repo,null,date??(page=="calendar"?calendarDate:railDateFilter??DateTime.Today),
-    listId??(page.StartsWith("list:")?page.Substring(5):page=="board"?(boardListId??"1"):"1"),time).ShowDialog();
+   new TaskEditor(this,repo,null,date??(page=="calendar"?calendarDate:page=="habits"?habitDate:railDateFilter??DateTime.Today),
+    listId??(page.StartsWith("list:")?page.Substring(5):page=="board"?(boardListId??"1"):"1"),time,page=="habits").ShowDialog();
   }
   void EditTask(TaskItem item){new TaskDetail(this,repo,item).ShowDialog();}
   void EditList(Dictionary<string,object> list){if(!repo.CanWrite){ShowToast("请先登录后再修改");return;}ListEditor.Show(this,repo,list);}
@@ -420,4 +464,3 @@ namespace Biandan {
   public static string ListColor(int color){return ListPalette.Hex(color);}
  }
 }
-

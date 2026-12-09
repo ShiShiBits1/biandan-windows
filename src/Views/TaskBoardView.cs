@@ -14,11 +14,12 @@ namespace Biandan {
   const string BoardDrag="Biandan.BoardOccurrence";
   static readonly string[] quadrantTitles={"重要且紧急","重要不紧急","紧急不重要","不重要不紧急"};
   static readonly string[] boardTitles={"待办","进行中","已完成"};
-  static readonly string[] quadrantColors={"#A94727","#886019","#9B531F","#70634F"};
+  static readonly string[] quadrantColors={"#A94727","#23698A","#916510","#3B7250"};
   static readonly string[] boardColors={"#A89570",PlanningPalette.Accent,"#568462"};
-  static readonly string[] quadrantBackgrounds={"#FFF1E6","#FFF4D9","#FFF1E3","#FBF5E9"};
+  static readonly string[] quadrantBackgrounds={"#FFF1E8","#EAF6FC","#FFF7DA","#EEF7E8"};
   static readonly string[] boardRanges={"今天","最近七天","全部"};
-  int boardRange=2,quadrantRange;
+  static readonly int[] quadrantDays={1,3,7,14,30,0};
+  int boardRange=2,quadrantRange=2;
   string boardListId,renderedBoardListId;
   bool movingCard;
   readonly HashSet<string> movingPriorities=new HashSet<string>();
@@ -38,7 +39,8 @@ namespace Biandan {
   void RenderTaskBoard(bool quadrant){
    int rangeIndex=quadrant?quadrantRange:boardRange;
    if(!quadrant&&boardListId!=null&&!repo.Lists.Any(list=>list.S("list_id")==boardListId))boardListId=null;
-   var items=Filtered(rangeIndex==0?"today":rangeIndex==1?"upcoming":"all")
+   var source=quadrant?QuadrantItems(quadrantDays[rangeIndex]):Filtered(rangeIndex==0?"today":rangeIndex==1?"upcoming":"all");
+   var items=source
     .Where(item=>!item.Abandoned&&(quadrant?!item.Completed:boardListId==null||item.ListId==boardListId))
     .OrderByDescending(item=>item.Overdue).ThenBy(item=>item.Undated).ThenBy(item=>item.Start).ThenBy(item=>item.Time)
     .ToList();
@@ -50,13 +52,14 @@ namespace Biandan {
     U.Place(bar,hint);
    }else U.Place(bar,BoardListFilter());
    var scopes=U.Stack(true);
-   for(int i=0;i<boardRanges.Length;i++){
+   if(quadrant)scopes.Children.Add(QuadrantRangeButton());
+   else for(int i=0;i<boardRanges.Length;i++){
     int range=i;
-    Action select=()=>{if(quadrant)quadrantRange=range;else boardRange=range;RenderTaskBoard(quadrant);};
-    var button=quadrant?U.Button(boardRanges[i],select):PlanningPalette.Button(boardRanges[i],select,true);
+    Action select=()=>{boardRange=range;RenderTaskBoard(false);};
+    var button=PlanningPalette.Button(boardRanges[i],select,true);
     bool active=i==rangeIndex;
-    button.Background=U.C(quadrant?(active?"#FFE5AC":"#FFFCF6"):(active?PlanningPalette.Selection:PlanningPalette.Panel));
-    button.BorderBrush=U.C(quadrant?(active?"#EBC87C":"#EFE1C8"):PlanningPalette.Line);
+    button.Background=U.C(active?PlanningPalette.Selection:PlanningPalette.Panel);
+    button.BorderBrush=U.C(PlanningPalette.Line);
     button.Margin=new Thickness(5,0,0,0);
     AutomationProperties.SetName(button,"范围："+boardRanges[i]);
     scopes.Children.Add(button);
@@ -78,6 +81,31 @@ namespace Biandan {
    }
    U.Place(root,lanes,0,1);
    body.Content=root;
+  }
+
+  IEnumerable<TaskItem> QuadrantItems(int days){
+   if(days==0)return repo.Items();
+   string start=J.Today,end=J.Date(DateTime.Today.AddDays(days-1));
+   return repo.Items().Where(item=>!item.Undated&&
+    string.CompareOrdinal(item.Start,end)<=0&&string.CompareOrdinal(item.End,start)>=0);
+  }
+
+  static string QuadrantRangeLabel(int days){return days==0?"全部":"近 "+days+" 天";}
+
+  Button QuadrantRangeButton(){
+   string label=QuadrantRangeLabel(quadrantDays[quadrantRange]);
+   var menu=Motion.Menu();
+   var button=U.Button(label+"  ▾",null,"Secondary");
+   AutomationProperties.SetName(button,"四象限范围："+label);
+   for(int i=0;i<quadrantDays.Length;i++){
+    int range=i;
+    var item=new MenuItem{Header=QuadrantRangeLabel(quadrantDays[i]),IsCheckable=true,IsChecked=i==quadrantRange};
+    item.Click+=delegate{quadrantRange=range;RenderTaskBoard(true);};
+    menu.Items.Add(item);
+   }
+   button.ContextMenu=menu;
+   button.Click+=delegate{menu.PlacementTarget=button;menu.IsOpen=true;};
+   return button;
   }
 
   Button BoardListFilter(){
@@ -137,6 +165,7 @@ namespace Biandan {
    }
    var surface=quadrant?U.Card(layout,quadrantBackgrounds[lane],17,new Thickness(13,12,13,11))
     :U.Card(layout,PlanningPalette.Panel,12,new Thickness(12,13,10,9));
+   if(quadrant)surface.BorderBrush=U.C(accent);
    var normal=surface.BorderBrush;
    var destination=U.C(quadrant?"#B87819":PlanningPalette.Accent);
    surface.AllowDrop=true;

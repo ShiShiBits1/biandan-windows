@@ -28,13 +28,17 @@ namespace Biandan {
   }
   WeekDragState weekDrag;
   bool schedulingTask;
+  WeekLayout weekLayout;
+  enum WeekLayout{Timeline,List,Grid}
 
   internal static DateTime WeekStart(DateTime date){
    return date.Date.AddDays(-((int)date.DayOfWeek+6)%7);
   }
 
   void SetCalendarWeek(bool week){
-   if(calendarWeek==week)return;
+   if(!calendarYear&&calendarWeek==week)return;
+   calendarYear=false;
+   app.Preferences.Set("calendarYear",false);
    app.Preferences.Set("calendarWeek",week);
    calendarWeek=week;
    calendarMonth=calendarDate;
@@ -43,12 +47,17 @@ namespace Biandan {
 
   FrameworkElement CalendarModes(){
    var panel=U.Stack(true);
+   var year=PlanningPalette.Button("年历",()=>SetCalendarYear(),true);
+   year.Margin=new Thickness(0,0,5,0);
+   AutomationProperties.SetName(year,"年历");
+   if(calendarYear)year.Background=U.C(PlanningPalette.Selection);
+   panel.Children.Add(year);
    foreach(bool week in new[]{false,true}){
     string label=week?"周计划":"月历";
     var button=PlanningPalette.Button(label,()=>SetCalendarWeek(week),true);
-    if(week==calendarWeek)button.Background=U.C(PlanningPalette.Selection);
+    if(!calendarYear&&week==calendarWeek)button.Background=U.C(PlanningPalette.Selection);
     button.Margin=new Thickness(0,0,5,0);
-    button.ToolTip=week==calendarWeek?label+"（当前视图）":label;
+    button.ToolTip=!calendarYear&&week==calendarWeek?label+"（当前视图）":label;
     AutomationProperties.SetName(button,label);
     panel.Children.Add(button);
    }
@@ -59,6 +68,51 @@ namespace Biandan {
    calendarDate=calendarMonth=selected.Date;
    if(resetScroll)weekScroll=null;
    RenderPage();
+  }
+
+  FrameworkElement WeekLayoutSelector(){
+   var modes=U.Stack(true);
+   modes.Margin=new Thickness(0,0,13,0);
+   var labels=new[]{"时间轴","列表","宫格"};
+   for(int i=0;i<labels.Length;i++){
+    var layout=(WeekLayout)i;
+    var button=PlanningPalette.Button(labels[i],()=>{weekLayout=layout;RenderWeekPlan();},true);
+    if(weekLayout==layout)button.Background=U.C(PlanningPalette.Selection);
+    button.Margin=new Thickness(0,0,4,0);
+    AutomationProperties.SetName(button,"周视图："+labels[i]);
+    AutomationProperties.SetItemStatus(button,weekLayout==layout?"当前视图":"");
+    modes.Children.Add(button);
+   }
+   return modes;
+  }
+
+  FrameworkElement WeekSummary(DateTime first,List<TaskItem> tasks){
+   bool grid=weekLayout==WeekLayout.Grid;
+   var groups=grid?U.Grid("*,12,*","Auto,Auto,Auto,Auto"):U.Grid("*","Auto,Auto,Auto,Auto,Auto,Auto,Auto");
+   for(int i=0;i<7;i++){
+    DateTime date=first.AddDays(i);
+    var key=J.Date(date);
+    var panel=U.Stack();
+    var heading=U.Grid("*,Auto");
+    var name=U.Text(Weekdays[i]+"  "+date.ToString("M月d日"),15,date==DateTime.Today?"#8D560B":"#2E2418",true);
+    name.VerticalAlignment=VerticalAlignment.Center;
+    U.Place(heading,name);
+    var add=U.IconButton("\uE710","添加当天待办",()=>NewTask(date));
+    AutomationProperties.SetName(add,date.ToString("M 月 d 日")+"新建待办");
+    U.Place(heading,add,1);
+    panel.Children.Add(heading);
+    var day=tasks.Where(item=>item.OnDate(key)).OrderBy(item=>item.Completed).ThenBy(item=>item.Time).ToList();
+    foreach(var item in day)panel.Children.Add(TaskRow(item,true));
+    if(day.Count==0)panel.Children.Add(U.Text("没有待办",12,"#7B6548"));
+    var card=U.Card(panel,"#FFFDF8",14,new Thickness(12,8,12,11));
+    card.Margin=new Thickness(0,0,0,9);
+    if(grid)card.MinHeight=102;
+    if(date==DateTime.Today)card.BorderBrush=U.C("#EBC87C");
+    U.Place(groups,card,grid?(i%2)*2:0,grid?i/2:i);
+   }
+   var scroll=new ScrollViewer{Content=groups,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+   PlanningPalette.StyleScrollbars(scroll);
+   return scroll;
   }
 
   void RenderWeekPlan(){
@@ -72,7 +126,7 @@ namespace Biandan {
    var scheduled=items.Where(item=>!item.Undated&&string.CompareOrdinal(item.Start,lastKey)<=0&&string.CompareOrdinal(item.End,firstKey)>=0).ToList();
    var listColors=repo.Lists.GroupBy(list=>list.S("list_id")).ToDictionary(group=>group.Key,group=>group.First().I("color"));
    var root=U.Grid("*","Auto,*");
-   var bar=U.Grid("*,Auto");
+   var bar=U.Grid("*,Auto,Auto");
    U.Place(bar,CalendarModes());
    var navigation=U.Stack(true);
    var previous=PlanningPalette.Icon("\uE76B","上一周",()=>MoveWeek(calendarDate.AddDays(-7),true));
@@ -83,9 +137,16 @@ namespace Biandan {
    previous.BorderBrush=next.BorderBrush=U.C(PlanningPalette.Line);
    next.Margin=new Thickness(5,0,8,0);
    navigation.Children.Add(previous);navigation.Children.Add(next);navigation.Children.Add(today);
-   U.Place(bar,navigation,1);
+   U.Place(bar,WeekLayoutSelector(),1);
+   U.Place(bar,navigation,2);
    bar.Margin=new Thickness(0,0,0,12);
    U.Place(root,bar);
+
+   if(weekLayout!=WeekLayout.Timeline){
+    U.Place(root,WeekSummary(first,scheduled),0,1);
+    body.Content=root;
+    return;
+   }
 
    var content=U.Grid("*,14,190");
    var agenda=U.Grid("*","Auto,Auto,*");

@@ -7,17 +7,39 @@ using Microsoft.Win32;
 namespace Biandan {
  public sealed partial class MainView{
   int focusLimit=30;
+  bool focusCountUpMode;
 
   void RenderFocus(){
    var p=U.Stack();var hero=U.Stack();hero.HorizontalAlignment=HorizontalAlignment.Center;hero.Margin=new Thickness(0,22,0,18);
-   hero.Children.Add(U.Text("把这一刻，还给自己",21,"#6E5638",true));U.Gap(hero,17);focusClock=U.Text("25:00",72,"#8D560B",true);focusClock.HorizontalAlignment=HorizontalAlignment.Center;hero.Children.Add(focusClock);U.Gap(hero,13);
+   focusClock=U.Text("25:00",72,"#8D560B",true);focusClock.HorizontalAlignment=HorizontalAlignment.Center;hero.Children.Add(focusClock);U.Gap(hero,13);
    if(app.FocusStarted.HasValue){var caption=U.Text(app.FocusTitle,13,"#7B6548");caption.HorizontalAlignment=HorizontalAlignment.Center;hero.Children.Add(caption);U.Gap(hero,20);var actions=U.Stack(true);actions.HorizontalAlignment=HorizontalAlignment.Center;
     var save=U.Button(app.SavingFocus?"正在保存…":"保存本次专注",async()=>await app.RunAction(app.SaveFocusAsync),"Primary");
     var discard=U.Button("放弃本次",()=>app.ConfirmDiscardFocus(this));
     save.IsEnabled=discard.IsEnabled=!app.SavingFocus;
     discard.Margin=new Thickness(10,0,0,0);
     actions.Children.Add(save);actions.Children.Add(discard);hero.Children.Add(actions);
-   }else{var fields=U.Grid("230,16,90");var name=U.Input("专注当下");name.ToolTip="本次专注名称";var duration=new ComboBox();foreach(var n in FocusDuration.Presets)duration.Items.Add(n+" 分钟");duration.SelectedIndex=1;U.Place(fields,name);U.Place(fields,duration,2);hero.Children.Add(fields);U.Gap(hero,18);var start=U.Button("开始一段专注",()=>{app.StartFocus(FocusDuration.Presets[duration.SelectedIndex],string.IsNullOrWhiteSpace(name.Text)?"专注当下":name.Text.Trim());},"Primary");start.HorizontalAlignment=HorizontalAlignment.Center;hero.Children.Add(start);}
+   }else{
+    var fields=U.Grid("230,16,110");var name=U.Input("专注当下");name.ToolTip="本次专注名称";var duration=new ComboBox();foreach(var n in FocusDuration.Presets)duration.Items.Add(n+" 分钟");duration.SelectedIndex=1;U.Place(fields,name);U.Place(fields,duration,2);hero.Children.Add(fields);U.Gap(hero,18);var start=U.Button("开始一段专注",()=>{app.StartFocus(FocusDuration.Presets[duration.SelectedIndex],string.IsNullOrWhiteSpace(name.Text)?"专注当下":name.Text.Trim(),countUp:focusCountUpMode);},"Primary");start.HorizontalAlignment=HorizontalAlignment.Center;hero.Children.Add(start);
+    var modes=U.Stack(true);
+    modes.HorizontalAlignment=HorizontalAlignment.Center;
+    modes.Margin=new Thickness(0,0,0,14);
+    var countdown=U.Button("倒计时",null,"Secondary");
+    var stopwatch=U.Button("正计时",null,"Secondary");
+    stopwatch.Margin=new Thickness(8,0,0,0);
+    modes.Children.Add(countdown);
+    modes.Children.Add(stopwatch);
+    hero.Children.Insert(0,modes);
+    Action refreshMode=delegate{
+     countdown.Background=focusCountUpMode?U.C("#FFFDF7"):WindowLighting.NavigationFill;
+     stopwatch.Background=focusCountUpMode?WindowLighting.NavigationFill:U.C("#FFFDF7");
+     focusClock.Text=focusCountUpMode?App.FormatElapsedClock(0):App.FormatFocusClock(FocusDuration.Presets[duration.SelectedIndex]*60);
+     stopwatch.ToolTip="每达到所选时长记录一颗番茄";
+    };
+    countdown.Click+=delegate{focusCountUpMode=false;refreshMode();};
+    stopwatch.Click+=delegate{focusCountUpMode=true;refreshMode();};
+    duration.SelectionChanged+=delegate{if(duration.SelectedIndex>=0)refreshMode();};
+    refreshMode();
+   }
    p.Children.Add(U.Card(hero,"#FEEDD0",20,new Thickness(25)));TickFocus();U.Gap(p,24);
    var stats=U.Grid("*,*,*");var today=FocusDuration.Today(repo.Focus).ToList();U.Place(stats,Stat("今日专注",FocusDuration.Format(today.Sum(record=>FocusDuration.Minutes(record)))+" 分钟","#8D560B"));U.Place(stats,Stat("完成番茄",FocusDuration.Tomatoes(today).ToString(),"#C2A47C"),1);U.Place(stats,Stat("累计记录",repo.Focus.Count.ToString(),"#7B6548"),2);p.Children.Add(stats);U.Gap(p,23);
    var heading=U.Grid("*,Auto");U.Place(heading,U.Text("专注记录",15,"#6E5638",true));U.Place(heading,U.Button("＋ 补记专注",()=>FocusEditor.Show(this,repo,null),"Secondary"),1);p.Children.Add(heading);U.Gap(p,13);
@@ -31,8 +53,9 @@ namespace Biandan {
   }
   public void TickFocus(){
    if(focusClock==null)return;
-   if(app.FocusEnd.HasValue)focusClock.Text=App.FormatFocusClock(app.FocusSecondsLeft);
-   else focusClock.Text=app.FocusStarted.HasValue?"完成了":App.FormatFocusClock(app.FocusMinutes*60);
+   if(app.FocusStarted.HasValue&&app.FocusCountUp)focusClock.Text=App.FormatElapsedClock(app.FocusElapsedSeconds);
+   else if(app.FocusEnd.HasValue)focusClock.Text=App.FormatFocusClock(app.FocusSecondsLeft);
+   else if(app.FocusStarted.HasValue)focusClock.Text="完成了";
   }
   internal void RefreshWidgetsPage(){
    if(page=="widgets")RenderWidgets();
